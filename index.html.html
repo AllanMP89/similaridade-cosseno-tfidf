@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analisador de Similaridade do Cosseno (TF-IDF)</title>
+
+  <!-- Tailwind CSS via CDN para estilização responsiva e moderna -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Fontes Google: Inter (interface) e JetBrains Mono (fórmulas e métricas) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              indigo: '#4f46e5',
+              emerald: '#10b981',
+              bg: '#f8fafc',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Ajustes finos de tipografia e barra de rolagem suave */
+    html {
+      scroll-behavior: smooth;
+    }
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Transição suave para barras de progresso e marcadores */
+    .smooth-transition {
+      transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- =====================================================================
+       1. HEADER ACADÊMICO
+       Exibe o título do projeto, explicação vetorial e fórmulas matemáticas
+  ====================================================================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Identificação e Subtítulo -->
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+            <span class="w-2 h-2 rounded-full bg-indigo-600 animate-pulse"></span>
+            Processamento de Linguagem Natural &amp; Álgebra Linear
+          </div>
+          <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900">
+            Analisador de Similaridade do Cosseno <span class="text-indigo-600">(TF-IDF)</span>
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-600 max-w-2xl">
+            Representação vetorial de documentos no espaço <span class="font-mono text-slate-800">ℝ<sup>|V|</sup></span> para mensurar a proximidade semântica e o ângulo geométrico <span class="font-mono text-slate-800">θ</span> entre textos.
+          </p>
+        </div>
+
+        <!-- Badges de Fórmulas Matemáticas -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 shadow-2xs">
+            <span class="block text-[10px] uppercase tracking-wider font-semibold text-slate-400">Similaridade</span>
+            <code class="font-mono text-xs sm:text-sm font-semibold text-indigo-700">
+              cos(θ) = (A · B) / (||A|| · ||B||)
+            </code>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 shadow-2xs">
+            <span class="block text-[10px] uppercase tracking-wider font-semibold text-slate-400">Ângulo em Graus</span>
+            <code class="font-mono text-xs sm:text-sm font-semibold text-emerald-700">
+              θ = arccos(cos(θ)) × (180/π)
+            </code>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast de Notificação (Substitui alert() conforme boas práticas) -->
+  <div id="toast-notification" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 pointer-events-none transition-all duration-300 bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5">
+    <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+    </svg>
+    <span id="toast-message">Cálculo atualizado!</span>
+  </div>
+
+  <!-- =====================================================================
+       CONTEÚDO PRINCIPAL
+  ====================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+
+    <!-- ===================================================================
+         2. PAINEL DE ENTRADA E PARÂMETROS
+    ==================================================================== -->
+    <section aria-labelledby="input-section-title" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 lg:p-7">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-5 border-b border-slate-100">
+        <div>
+          <h2 id="input-section-title" class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 inline-flex items-center justify-center font-mono text-sm font-bold">1</span>
+            Entrada de Textos e Cenários de Teste
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Digite duas frases abaixo ou selecione um cenário pré-configurado para observar a variação do ângulo.
+          </p>
+        </div>
+
+        <!-- Botões de Cenários Rápidos -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-medium text-slate-400 mr-1">Cenários:</span>
+          <button type="button" onclick="applyPreset('high')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer">
+            Alta Similaridade
+          </button>
+          <button type="button" onclick="applyPreset('moderate')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition cursor-pointer">
+            Mesmo Tema / Parcial
+          </button>
+          <button type="button" onclick="applyPreset('orthogonal')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 transition cursor-pointer">
+            Totalmente Diferentes (90°)
+          </button>
+          <button type="button" onclick="applyPreset('identical')" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer">
+            Frases Idênticas (0°)
+          </button>
+        </div>
+      </div>
+
+      <!-- Campos de Texto Frase A e Frase B -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5">
+        <!-- Frase A -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="phrase-a" class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-indigo-600 inline-block"></span>
+              Frase A (Vetor de Referência <span class="font-mono text-indigo-600">A</span>)
+            </label>
+            <span id="tokens-count-a" class="text-xs font-mono text-slate-400">0 tokens úteis</span>
+          </div>
+          <textarea
+            id="phrase-a"
+            rows="3"
+            placeholder="Digite a primeira frase para análise..."
+            class="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition resize-y"
+          >A inteligência artificial e o aprendizado de máquina transformam a análise de dados modernos.</textarea>
+        </div>
+
+        <!-- Frase B -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="phrase-b" class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>
+              Frase B (Vetor Comparado <span class="font-mono text-emerald-600">B</span>)
+            </label>
+            <span id="tokens-count-b" class="text-xs font-mono text-slate-400">0 tokens úteis</span>
+          </div>
+          <textarea
+            id="phrase-b"
+            rows="3"
+            placeholder="Digite a segunda frase para comparação..."
+            class="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition resize-y"
+          >O aprendizado de máquina utiliza algoritmos de inteligência artificial para analisar grandes volumes de dados.</textarea>
+        </div>
+      </div>
+
+      <!-- Painel Recolhível: Corpus de Contexto (Documentos extras para cálculo de IDF) -->
+      <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+        <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            id="toggle-corpus-btn"
+            onclick="toggleCorpusPanel()"
+            aria-expanded="false"
+            class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 hover:text-indigo-600 transition cursor-pointer"
+          >
+            <svg id="corpus-chevron" class="w-4 h-4 text-slate-500 transform transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+            <span>Corpus de Contexto (Frases extras para enriquecer o cálculo do IDF)</span>
+            <span id="corpus-badge" class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-slate-200 text-slate-700">Desativado (N = 2)</span>
+          </button>
+
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" id="use-context-corpus" onchange="handleCorpusCheckbox()" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            Incluir corpus no IDF
+          </label>
+        </div>
+
+        <div id="corpus-panel-body" class="hidden px-4 pb-4 pt-1 border-t border-slate-200/80 space-y-2">
+          <p class="text-xs text-slate-500">
+            Cada linha abaixo funciona como um documento adicional (<span class="font-mono">d₃, d₄, ...</span>) na coleção <span class="font-mono">N</span>. Termos raros no corpus ganham peso <strong>IDF</strong> maior.
+          </p>
+          <textarea
+            id="context-corpus"
+            rows="3"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs sm:text-sm font-normal text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition"
+          >O desenvolvimento web moderno utiliza HTML, CSS e JavaScript para criar interfaces interativas.
+A culinária brasileira é reconhecida mundialmente pela diversidade de temperos e pratos típicos.
+Sistemas de banco de dados relacionais garantem integridade transacional e consultas estruturadas.</textarea>
+        </div>
+      </div>
+
+      <!-- Opções de Pré-processamento e Botão Principal -->
+      <div class="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <label class="inline-flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 font-medium cursor-pointer select-none">
+            <input type="checkbox" id="remove-stopwords" checked onchange="runAnalysis()" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            <span>Remover Stopwords em Português <span class="text-slate-400 font-normal">(o, a, de, para, com, etc.)</span></span>
+          </label>
+
+          <label class="inline-flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 font-medium cursor-pointer select-none">
+            <input type="checkbox" id="normalize-text" checked onchange="runAnalysis()" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            <span>Normalizar acentos e pontuação</span>
+          </label>
+        </div>
+
+        <button
+          type="button"
+          onclick="runAnalysis(true)"
+          class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm shadow-indigo-600/20 transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+          Calcular Similaridade e Ângulo
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         3. PAINEL DE RESULTADOS E VISUALIZAÇÃO
+    ==================================================================== -->
+
+    <!-- 3.1 Cards de Destaque (KPIs) -->
+    <section aria-label="Indicadores Principais" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+      <!-- KPI 1: Ângulo em Graus -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ângulo Vetorial (θ)</span>
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-700">0° – 90°</span>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpi-angle" class="text-3xl sm:text-4xl font-extrabold font-mono text-slate-900">0.00°</span>
+            <span id="kpi-radians" class="text-xs font-mono text-slate-400">(0.000 rad)</span>
+          </div>
+        </div>
+
+        <!-- Barra indicadora de 0° a 90° -->
+        <div class="mt-4">
+          <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+            <span>0° (Idêntico)</span>
+            <span>45°</span>
+            <span>90° (Ortogonal)</span>
+          </div>
+          <div class="h-2.5 w-full rounded-full bg-gradient-to-r from-emerald-500 via-indigo-500 to-amber-500 relative">
+            <div
+              id="angle-gauge-marker"
+              style="left: 0%;"
+              class="smooth-transition absolute -top-1 w-4 h-4 rounded-full bg-white border-2 border-slate-900 shadow-md -translate-x-1/2"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 2: Similaridade do Cosseno -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Similaridade cos(θ)</span>
+            <span id="kpi-percent" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-700">0.0%</span>
+          </div>
+          <div class="mt-2">
+            <span id="kpi-cosine" class="text-3xl sm:text-4xl font-extrabold font-mono text-indigo-600">0.0000</span>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+            <span>0.00 (Sem relação)</span>
+            <span>1.00 (Máxima)</span>
+          </div>
+          <div class="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div id="cosine-progress-bar" style="width: 0%;" class="smooth-transition h-full rounded-full bg-indigo-600"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 3: Produto Escalar e Normas -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Álgebra Vetorial</span>
+        <div class="mt-2 space-y-1.5 font-mono text-xs sm:text-sm">
+          <div class="flex items-center justify-between py-1 border-b border-slate-100">
+            <span class="text-slate-500">Produto (A · B):</span>
+            <span id="kpi-dot" class="font-bold text-slate-900">0.0000</span>
+          </div>
+          <div class="flex items-center justify-between py-1 border-b border-slate-100">
+            <span class="text-indigo-600">Norma ||A||:</span>
+            <span id="kpi-norm-a" class="font-bold text-slate-800">0.0000</span>
+          </div>
+          <div class="flex items-center justify-between pt-0.5">
+            <span class="text-emerald-600">Norma ||B||:</span>
+            <span id="kpi-norm-b" class="font-bold text-slate-800">0.0000</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 4: Classificação Interpretativa -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Interpretação Geométrica</span>
+          <div class="mt-2.5">
+            <span id="kpi-classification-badge" class="inline-flex items-center px-3 py-1 rounded-lg text-sm font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              Calculando...
+            </span>
+          </div>
+          <p id="kpi-classification-desc" class="mt-2.5 text-xs text-slate-600 leading-relaxed">
+            Aguardando processamento dos vetores TF-IDF.
+          </p>
+        </div>
+        <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span>Vocabulário |V|:</span>
+          <span id="kpi-vocab-size" class="font-semibold text-slate-700">0 termos</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3.2 Visualizações Gráficas (Canvas Geométrico + Gráfico de Barras TF-IDF) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Gráfico Geométrico em HTML5 Canvas (Primeiro Quadrante 0° a 90°) -->
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 inline-flex items-center justify-center font-mono text-xs font-bold">2</span>
+              Projeção Geométrica do Ângulo (θ)
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Representação angular no 1º quadrante (<span class="font-mono">0°</span> a <span class="font-mono">90°</span>) preservando o ângulo exato entre <strong>A</strong> e <strong>B</strong>.
+            </p>
+          </div>
+          <!-- Legenda -->
+          <div class="flex items-center gap-3 text-xs font-medium bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+            <span class="inline-flex items-center gap-1.5 text-indigo-700">
+              <span class="w-3 h-1 rounded-full bg-indigo-600"></span> Vetor A (0°)
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-emerald-700">
+              <span class="w-3 h-1 rounded-full bg-emerald-500"></span> Vetor B (θ)
+            </span>
+          </div>
+        </div>
+
+        <!-- Container Responsivo do Canvas -->
+        <div id="vector-canvas-container" class="relative w-full flex-1 min-h-[310px] sm:min-h-[350px] bg-slate-50/60 rounded-xl border border-slate-200/80 overflow-hidden">
+          <canvas id="vector-canvas" class="block w-full h-full"></canvas>
+          <!-- Badge flutuante informativo no canto superior esquerdo -->
+          <div class="absolute top-3 left-3 bg-white/90 backdrop-blur-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-600 shadow-2xs pointer-events-none">
+            cos(<span id="canvas-overlay-angle" class="font-bold text-indigo-600">0.0°</span>) = <span id="canvas-overlay-cos" class="font-bold text-slate-900">0.0000</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gráfico de Barras Comparativo dos Pesos TF-IDF -->
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 inline-flex items-center justify-center font-mono text-xs font-bold">3</span>
+              Comparação de Pesos TF-IDF por Termo
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Magnitude de cada dimensão (<span class="font-mono">w<sub>i</sub> = TF × IDF</span>) nos vetores das Frases A e B.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-3 text-xs font-medium bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+            <span class="inline-flex items-center gap-1.5 text-indigo-700">
+              <span class="w-2.5 h-2.5 rounded-xs bg-indigo-600"></span> Frase A
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-emerald-700">
+              <span class="w-2.5 h-2.5 rounded-xs bg-emerald-500"></span> Frase B
+            </span>
+          </div>
+        </div>
+
+        <!-- Lista de Barras Comparativas Dinâmicas -->
+        <div id="tfidf-bars-container" class="flex-1 max-h-[350px] overflow-y-auto pr-1 space-y-3">
+          <!-- Preenchido via JavaScript -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 3.3 Tabela Detalhada Passo a Passo (Para Arguição do Código) -->
+    <section aria-labelledby="table-section-title" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h3 id="table-section-title" class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 inline-flex items-center justify-center font-mono text-xs font-bold">4</span>
+            Auditoria Matemática Passo a Passo (Matriz TF-IDF)
+          </h3>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Detalhamento de cada dimensão do vocabulário <span class="font-mono">V</span> usando IDF suavizado: <code class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">IDF(t) = ln((1 + N) / (1 + df(t))) + 1</code>.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Termo em comum (contribui para A · B)
+          </span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th class="py-3.5 px-4">Termo (Token)</th>
+              <th class="py-3.5 px-3 text-right">TF(A)</th>
+              <th class="py-3.5 px-3 text-right">TF(B)</th>
+              <th class="py-3.5 px-3 text-center">DF / N</th>
+              <th class="py-3.5 px-3 text-right">IDF Suavizado</th>
+              <th class="py-3.5 px-3 text-right text-indigo-700">Peso A (TF-IDF)</th>
+              <th class="py-3.5 px-3 text-right text-emerald-700">Peso B (TF-IDF)</th>
+              <th class="py-3.5 px-4 text-right">Produto (A<sub>i</sub> · B<sub>i</sub>)</th>
+            </tr>
+          </thead>
+          <tbody id="math-table-body" class="divide-y divide-slate-100 text-xs sm:text-sm font-mono">
+            <!-- Linhas geradas via JavaScript -->
+          </tbody>
+          <tfoot id="math-table-foot" class="bg-slate-50 border-t-2 border-slate-200 text-xs sm:text-sm font-mono font-bold text-slate-900">
+            <!-- Totais gerados via JavaScript -->
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         4. SEÇÃO DIDÁTICA: COMO O ALGORITMO FUNCIONA
+    ==================================================================== -->
+    <section aria-labelledby="didactic-title" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 lg:p-7">
+      <div class="mb-6">
+        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Fundamentação Teórica</span>
+        <h2 id="didactic-title" class="text-lg sm:text-xl font-bold text-slate-900 mt-1">
+          Como o Algoritmo Funciona em 4 Etapas
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+          Resumo estruturado para apresentação acadêmica e compreensão do fluxo de dados no código.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <!-- Passo 1 -->
+        <article class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 flex flex-col justify-between">
+          <div>
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white font-mono font-bold text-sm flex items-center justify-center mb-3">
+              01
+            </div>
+            <h3 class="font-bold text-slate-900 text-sm sm:text-base">Pré-processamento</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Os textos são convertidos para minúsculas, acentos e pontuações são normalizados e palavras vazias (<em>stopwords</em> como "de", "para", "o") são removidas para isolar os radicais semânticos relevantes.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-200/70 font-mono text-[11px] text-slate-500">
+            Texto → [token₁, token₂, ...]
+          </div>
+        </article>
+
+        <!-- Passo 2 -->
+        <article class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 flex flex-col justify-between">
+          <div>
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white font-mono font-bold text-sm flex items-center justify-center mb-3">
+              02
+            </div>
+            <h3 class="font-bold text-slate-900 text-sm sm:text-base">Cálculo TF-IDF</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Cada palavra recebe um peso dado pela sua frequência relativa na frase (<strong>TF</strong>) multiplicada pela raridade inversa nos documentos (<strong>IDF</strong>). Palavras raras e específicas têm maior poder discriminativo.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-200/70 font-mono text-[11px] text-indigo-700">
+            w = TF(t,d) × [ln((1+N)/(1+df))+1]
+          </div>
+        </article>
+
+        <!-- Passo 3 -->
+        <article class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 flex flex-col justify-between">
+          <div>
+            <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white font-mono font-bold text-sm flex items-center justify-center mb-3">
+              03
+            </div>
+            <h3 class="font-bold text-slate-900 text-sm sm:text-base">Produto Escalar e Normas</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Calcula-se o produto escalar (<span class="font-mono">A · B</span>) somando a multiplicação dos pesos dos termos compartilhados, dividindo pelo produto das normas euclidianas (<span class="font-mono">||A|| · ||B||</span>) para anular o efeito do tamanho do texto.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-200/70 font-mono text-[11px] text-emerald-700">
+            cos(θ) = ∑(Aᵢ·Bᵢ) / (√∑Aᵢ² · √∑Bᵢ²)
+          </div>
+        </article>
+
+        <!-- Passo 4 -->
+        <article class="rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 flex flex-col justify-between">
+          <div>
+            <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white font-mono font-bold text-sm flex items-center justify-center mb-3">
+              04
+            </div>
+            <h3 class="font-bold text-slate-900 text-sm sm:text-base">Conversão para Graus</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Aplicamos a função inversa do cosseno (<span class="font-mono">arccos</span>) para obter o ângulo em radianos e multiplicamos por <span class="font-mono">180/π</span>. Quanto mais próximo de <strong>0°</strong>, mais alinhados e similares são os vetores.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-200/70 font-mono text-[11px] text-slate-700">
+            0° = Idênticos | 90° = Ortogonais
+          </div>
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =====================================================================
+       FOOTER ACADÊMICO
+  ====================================================================== -->
+  <footer class="bg-white border-t border-slate-200 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <p>
+        Aplicação de <strong>Similaridade do Cosseno com TF-IDF</strong> • Implementação pura em JavaScript (Vanilla ES6+) e HTML5 Canvas.
+      </p>
+      <p class="font-mono text-slate-400">
+        Pronto para GitHub Pages • Precisão de ponto flutuante IEEE 754
+      </p>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       LÓGICA MATEMÁTICA E VISUALIZAÇÃO (COMENTADA PARA ARGUIÇÃO)
+  ====================================================================== -->
+  <script>
+    /**
+     * Lista abrangente de Stopwords da Língua Portuguesa.
+     * São palavras funcionais de alta frequência (artigos, preposições, pronomes)
+     * que carregam pouco valor semântico isolado na comparação vetorial.
+     */
+    const PORTUGUESE_STOPWORDS = new Set([
+      'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas',
+      'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas',
+      'por', 'pelo', 'pela', 'pelos', 'pelas', 'para', 'pra', 'com', 'sem',
+      'sob', 'sobre', 'entre', 'ate', 'apos', 'desde', 'contra', 'perante',
+      'e', 'ou', 'mas', 'porem', 'contudo', 'todavia', 'entretanto', 'nem',
+      'que', 'se', 'como', 'quando', 'onde', 'quem', 'qual', 'quais', 'cujo',
+      'ao', 'aos', 'a', 'as', 'num', 'numa', 'nuns', 'numas', 'dum', 'duma',
+      'eu', 'tu', 'ele', 'ela', 'nos', 'vos', 'eles', 'elas', 'me', 'te', 'lhe',
+      'meu', 'minha', 'meus', 'minhas', 'teu', 'tua', 'seu', 'sua', 'seus', 'suas',
+      'nosso', 'nossa', 'nossos', 'nossas', 'este', 'esta', 'estes', 'estas',
+      'esse', 'essa', 'esses', 'essas', 'aquele', 'aquela', 'aqueles', 'aquelas',
+      'isto', 'isso', 'aquilo', 'ser', 'sao', 'foi', 'foram', 'era', 'eram',
+      'estar', 'esta', 'estao', 'estava', 'ter', 'tem', 'tinha', 'for', 'seja',
+      'mais', 'menos', 'muito', 'muita', 'muitos', 'muitas', 'pouco', 'pouca',
+      'ja', 'ainda', 'tambem', 'so', 'apenas', 'mesmo', 'mesma', 'outro', 'outra'
+    ]);
+
+    /**
+     * Cenários pré-configurados para demonstração rápida durante a apresentação.
+     */
+    const PRESETS = {
+      high: {
+        phraseA: 'A inteligência artificial e o aprendizado de máquina transformam a análise de dados modernos.',
+        phraseB: 'O aprendizado de máquina utiliza algoritmos de inteligência artificial para analisar grandes volumes de dados.'
+      },
+      moderate: {
+        phraseA: 'Engenharia de software exige arquitetura limpa, testes automatizados e controle de versão no Git.',
+        phraseB: 'O desenvolvimento de sistemas web modernos utiliza controle de versão e boas práticas de arquitetura.'
+      },
+      orthogonal: {
+        phraseA: 'A fotossíntese converte energia solar em energia química nas plantas verdes.',
+        phraseB: 'O campeonato brasileiro de futebol terá jogos decisivos no próximo domingo.'
+      },
+      identical: {
+        phraseA: 'A similaridade do cosseno mede o ângulo entre dois vetores no espaço multidimensional.',
+        phraseB: 'A similaridade do cosseno mede o ângulo entre dois vetores no espaço multidimensional.'
+      }
+    };
+
+    // Estado global da animação do Canvas para transição suave entre ângulos
+    let currentAnimatedAngle = 0;
+    let targetAngle = 0;
+    let latestNormA = 1;
+    let latestNormB = 1;
+    let latestCosine = 1;
+    let animationFrameId = null;
+
+    /**
+     * ETAPA 1: Pré-processamento e Tokenização
+     * Transforma uma string bruta em um array de tokens limpos.
+     *
+     * @param {string} text - Texto original de entrada.
+     * @param {boolean} removeStopwords - Se true, filtra palavras da lista de stopwords.
+     * @param {boolean} normalizeText - Se true, remove acentos (NFD) e pontuação.
+     * @returns {string[]} Lista de termos processados.
+     */
+    function tokenize(text, removeStopwords, normalizeText) {
+      if (!text || typeof text !== 'string') return [];
+
+      let processed = text.toLowerCase();
+
+      if (normalizeText) {
+        // Decompõe caracteres acentuados (ex: 'á' -> 'a' + '´') e remove diacríticos
+        processed = processed
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+      }
+
+      // Substitui pontuação e caracteres especiais por espaço, preservando letras e números
+      processed = processed.replace(/[^a-z0-9çãõáéíóúâêîôûàü\s]/gi, ' ');
+
+      // Quebra por espaços em branco e remove strings vazias
+      let tokens = processed.split(/\s+/).filter(token => token.length > 0);
+
+      if (removeStopwords) {
+        // Prepara conjunto de stopwords normalizado caso a normalização esteja ativa
+        const normalizedStopwords = normalizeText
+          ? new Set([...PORTUGUESE_STOPWORDS].map(w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))
+          : PORTUGUESE_STOPWORDS;
+
+        tokens = tokens.filter(token => !normalizedStopwords.has(token) && token.length > 1);
+      }
+
+      return tokens;
+    }
+
+    /**
+     * ETAPA 2, 3 e 4: Cálculo Completo do TF-IDF, Produto Escalar, Normas,
+     * Similaridade do Cosseno e Ângulo em Graus.
+     *
+     * @param {string[]} tokensA - Tokens da Frase A.
+     * @param {string[]} tokensB - Tokens da Frase B.
+     * @param {string[][]} extraDocsTokens - Lista de arrays de tokens do Corpus de Contexto.
+     * @returns {Object} Objeto estruturado com todas as métricas e matriz detalhada.
+     */
+    function computeCosineSimilarityTFIDF(tokensA, tokensB, extraDocsTokens = []) {
+      // Coleção completa de documentos: D = [Frase A, Frase B, ...Corpus de Contexto]
+      const allDocs = [tokensA, tokensB, ...extraDocsTokens];
+      const N = allDocs.length;
+
+      // Vocabulário único (união dos termos presentes em Frase A e Frase B)
+      const vocabSet = new Set([...tokensA, ...tokensB]);
+      const vocabulary = Array.from(vocabSet);
+
+      // Caso limite: ambas as frases vazias após pré-processamento
+      if (vocabulary.length === 0) {
+        return {
+          vocabulary: [],
+          rows: [],
+          dotProduct: 0,
+          normA: 0,
+          normB: 0,
+          cosine: 0,
+          radians: Math.PI / 2,
+          degrees: 90,
+          N
+        };
+      }
+
+      // Frequência bruta de cada termo em A e B
+      const countMapA = {};
+      const countMapB = {};
+      tokensA.forEach(t => { countMapA[t] = (countMapA[t] || 0) + 1; });
+      tokensB.forEach(t => { countMapB[t] = (countMapB[t] || 0) + 1; });
+
+      // Document Frequency (DF): em quantos documentos da coleção N o termo aparece
+      const docFreqMap = {};
+      vocabulary.forEach(term => {
+        let df = 0;
+        for (const doc of allDocs) {
+          if (doc.includes(term)) {
+            df++;
+          }
+        }
+        docFreqMap[term] = df;
+      });
+
+      // Construção dos vetores TF-IDF e cálculo simultâneo do Produto Escalar e Normas
+      let dotProduct = 0;
+      let sumSquaresA = 0;
+      let sumSquaresB = 0;
+
+      const rows = vocabulary.map(term => {
+        const countA = countMapA[term] || 0;
+        const countB = countMapB[term] || 0;
+
+        // Term Frequency (TF) relativa ao tamanho do documento
+        const tfA = tokensA.length > 0 ? countA / tokensA.length : 0;
+        const tfB = tokensB.length > 0 ? countB / tokensB.length : 0;
+
+        const df = docFreqMap[term];
+
+        // IDF Suavizado (padrão Scikit-Learn): ln((1 + N) / (1 + df)) + 1
+        // Evita divisão por zero e impede que termos presentes em todos os docs tenham peso zero.
+        const idf = Math.log((1 + N) / (1 + df)) + 1;
+
+        // Pesos finais nas dimensões do vetor A e do vetor B
+        const weightA = tfA * idf;
+        const weightB = tfB * idf;
+
+        // Contribuição individual desta dimensão para o Produto Escalar (A_i * B_i)
+        const product = weightA * weightB;
+
+        dotProduct += product;
+        sumSquaresA += weightA * weightA;
+        sumSquaresB += weightB * weightB;
+
+        return {
+          term,
+          countA,
+          countB,
+          tfA,
+          tfB,
+          df,
+          N,
+          idf,
+          weightA,
+          weightB,
+          product,
+          isShared: countA > 0 && countB > 0
+        };
+      });
+
+      // Ordena as linhas pela maior relevância combinada (peso A + peso B) para facilitar leitura
+      rows.sort((a, b) => (b.weightA + b.weightB) - (a.weightA + a.weightB));
+
+      // Normas Euclidianas (L2): ||A|| e ||B||
+      const normA = Math.sqrt(sumSquaresA);
+      const normB = Math.sqrt(sumSquaresB);
+
+      // Similaridade do Cosseno: cos(θ) = (A · B) / (||A|| * ||B||)
+      let cosine = 0;
+      if (normA > 0 && normB > 0) {
+        cosine = dotProduct / (normA * normB);
+        // Clamping numérico em [0, 1] para evitar erros de precisão (ex: 1.0000000000000002 -> NaN no acos)
+        cosine = Math.max(0, Math.min(1, cosine));
+      }
+
+      // Conversão para Radianos e Graus: θ = arccos(cos(θ)) * (180 / π)
+      const radians = Math.acos(cosine);
+      const degrees = radians * (180 / Math.PI);
+
+      return {
+        vocabulary,
+        rows,
+        dotProduct,
+        normA,
+        normB,
+        cosine,
+        radians,
+        degrees,
+        N
+      };
+    }
+
+    /**
+     * Retorna a classificação semântica/geométrica com base no ângulo em graus.
+     */
+    function getAngleClassification(degrees, isEmpty) {
+      if (isEmpty) {
+        return {
+          label: 'Sem Tokens Válidos',
+          desc: 'Insira palavras significativas nas frases para calcular a relação vetorial.',
+          badgeClass: 'bg-slate-100 text-slate-700 border-slate-200'
+        };
+      }
+      if (degrees <= 5) {
+        return {
+          label: 'Vetores Idênticos / Alinhados',
+          desc: 'Os vetores apontam praticamente na mesma direção (θ ≈ 0°), compartilhando o mesmo vocabulário ponderado.',
+          badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        };
+      }
+      if (degrees <= 35) {
+        return {
+          label: 'Alta Similaridade',
+          desc: 'Forte sobreposição de termos relevantes (alto TF-IDF em comum), formando um ângulo agudo estreito.',
+          badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+        };
+      }
+      if (degrees <= 65) {
+        return {
+          label: 'Similaridade Moderada',
+          desc: 'As frases compartilham parte do contexto temático, mas possuem termos específicos divergentes.',
+          badgeClass: 'bg-sky-50 text-sky-700 border-sky-200'
+        };
+      }
+      if (degrees < 89.9) {
+        return {
+          label: 'Baixa Similaridade',
+          desc: 'Pouquíssimos termos em comum; os vetores tendem à ortogonalidade no espaço TF-IDF.',
+          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200'
+        };
+      }
+      return {
+        label: 'Ortogonais / Sem Relação (90°)',
+        desc: 'Nenhum termo em comum após o pré-processamento. Produto escalar nulo (A · B = 0) e vetores perpendiculares.',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200'
+      };
+    }
+
+    /**
+     * Orquestra a leitura dos inputs, execução dos cálculos e atualização da interface.
+     */
+    function runAnalysis(showFeedback = false) {
+      const textA = document.getElementById('phrase-a').value;
+      const textB = document.getElementById('phrase-b').value;
+      const removeStopwords = document.getElementById('remove-stopwords').checked;
+      const normalizeText = document.getElementById('normalize-text').checked;
+      const useContextCorpus = document.getElementById('use-context-corpus').checked;
+      const corpusRaw = document.getElementById('context-corpus').value;
+
+      // Tokeniza Frase A e Frase B
+      const tokensA = tokenize(textA, removeStopwords, normalizeText);
+      const tokensB = tokenize(textB, removeStopwords, normalizeText);
+
+      // Atualiza contadores de tokens úteis nos campos de entrada
+      document.getElementById('tokens-count-a').textContent = `${tokensA.length} ${tokensA.length === 1 ? 'token útil' : 'tokens úteis'}`;
+      document.getElementById('tokens-count-b').textContent = `${tokensB.length} ${tokensB.length === 1 ? 'token útil' : 'tokens úteis'}`;
+
+      // Processa documentos extras do Corpus de Contexto se ativado
+      let extraDocsTokens = [];
+      if (useContextCorpus && corpusRaw.trim().length > 0) {
+        extraDocsTokens = corpusRaw
+          .split('\n')
+          .map(line => line.trim())
+          .filter(line => line.length > 0)
+          .map(line => tokenize(line, removeStopwords, normalizeText));
+      }
+
+      // Atualiza badge do Corpus de Contexto
+      const totalDocs = 2 + extraDocsTokens.length;
+      const corpusBadge = document.getElementById('corpus-badge');
+      if (useContextCorpus) {
+        corpusBadge.textContent = `Ativo (N = ${totalDocs} docs)`;
+        corpusBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-mono bg-indigo-100 text-indigo-700 font-semibold';
+      } else {
+        corpusBadge.textContent = 'Desativado (N = 2)';
+        corpusBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-mono bg-slate-200 text-slate-700';
+      }
+
+      // Executa o motor matemático TF-IDF + Cosseno
+      const result = computeCosineSimilarityTFIDF(tokensA, tokensB, extraDocsTokens);
+
+      // Atualiza KPIs
+      updateKPIs(result);
+
+      // Atualiza Gráfico de Barras Comparativo
+      renderTFIDFBars(result.rows);
+
+      // Atualiza Tabela Detalhada de Auditoria
+      renderMathTable(result);
+
+      // Dispara animação suave do Canvas Vetorial para o novo ângulo
+      latestNormA = result.normA;
+      latestNormB = result.normB;
+      latestCosine = result.cosine;
+      animateVectorCanvasTo(result.degrees);
+
+      if (showFeedback) {
+        showToast(`Ângulo calculado: ${result.degrees.toFixed(2)}° (cos θ = ${result.cosine.toFixed(4)})`);
+      }
+    }
+
+    /**
+     * Atualiza os 4 cards superiores de KPIs.
+     */
+    function updateKPIs(result) {
+      const { degrees, radians, cosine, dotProduct, normA, normB, vocabulary } = result;
+
+      document.getElementById('kpi-angle').textContent = `${degrees.toFixed(2)}°`;
+      document.getElementById('kpi-radians').textContent = `(${radians.toFixed(3)} rad)`;
+
+      // Posição percentual do marcador na régua de 0° a 90°
+      const anglePercent = Math.max(0, Math.min(100, (degrees / 90) * 100));
+      document.getElementById('angle-gauge-marker').style.left = `${anglePercent}%`;
+
+      document.getElementById('kpi-cosine').textContent = cosine.toFixed(4);
+      const cosPercent = (cosine * 100).toFixed(1);
+      document.getElementById('kpi-percent').textContent = `${cosPercent}%`;
+      document.getElementById('cosine-progress-bar').style.width = `${cosPercent}%`;
+
+      document.getElementById('kpi-dot').textContent = dotProduct.toFixed(4);
+      document.getElementById('kpi-norm-a').textContent = normA.toFixed(4);
+      document.getElementById('kpi-norm-b').textContent = normB.toFixed(4);
+
+      const classification = getAngleClassification(degrees, vocabulary.length === 0);
+      const badgeEl = document.getElementById('kpi-classification-badge');
+      badgeEl.textContent = classification.label;
+      badgeEl.className = `inline-flex items-center px-3 py-1 rounded-lg text-xs sm:text-sm font-bold border ${classification.badgeClass}`;
+      document.getElementById('kpi-classification-desc').textContent = classification.desc;
+      document.getElementById('kpi-vocab-size').textContent = `${vocabulary.length} ${vocabulary.length === 1 ? 'termo' : 'termos'}`;
+
+      // Overlay do canvas
+      document.getElementById('canvas-overlay-angle').textContent = `${degrees.toFixed(1)}°`;
+      document.getElementById('canvas-overlay-cos').textContent = cosine.toFixed(4);
+    }
+
+    /**
+     * Renderiza o Gráfico de Barras Comparativo de Pesos TF-IDF por termo.
+     */
+    function renderTFIDFBars(rows) {
+      const container = document.getElementById('tfidf-bars-container');
+
+      if (rows.length === 0) {
+        container.innerHTML = `
+          <div class="h-full flex items-center justify-center text-xs text-slate-400 py-12 text-center">
+            Nenhum termo válido encontrado para gerar o gráfico comparativo.
+          </div>
+        `;
+        return;
+      }
+
+      // Encontra o maior peso para escalar as barras proporcionalmente
+      const maxWeight = Math.max(...rows.map(r => Math.max(r.weightA, r.weightB)), 0.0001);
+
+      container.innerHTML = rows.map(row => {
+        const widthA = (row.weightA / maxWeight) * 100;
+        const widthB = (row.weightB / maxWeight) * 100;
+
+        return `
+          <div class="p-2.5 rounded-xl border ${row.isShared ? 'border-emerald-200/80 bg-emerald-50/30' : 'border-slate-100 bg-slate-50/40'}">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="font-mono font-bold text-slate-800">${escapeHTML(row.term)}</span>
+                ${row.isShared ? '<span class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">Em comum</span>' : ''}
+              </div>
+              <span class="font-mono text-[11px] text-slate-400">IDF: ${row.idf.toFixed(3)}</span>
+            </div>
+
+            <!-- Barra Frase A -->
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-5 font-mono text-[10px] font-bold text-indigo-600">A</span>
+              <div class="flex-1 h-2 bg-slate-200/70 rounded-full overflow-hidden">
+                <div style="width: ${widthA.toFixed(1)}%" class="h-full bg-indigo-600 rounded-full smooth-transition"></div>
+              </div>
+              <span class="w-12 text-right font-mono text-[11px] text-slate-600">${row.weightA.toFixed(3)}</span>
+            </div>
+
+            <!-- Barra Frase B -->
+            <div class="flex items-center gap-2">
+              <span class="w-5 font-mono text-[10px] font-bold text-emerald-600">B</span>
+              <div class="flex-1 h-2 bg-slate-200/70 rounded-full overflow-hidden">
+                <div style="width: ${widthB.toFixed(1)}%" class="h-full bg-emerald-500 rounded-full smooth-transition"></div>
+              </div>
+              <span class="w-12 text-right font-mono text-[11px] text-slate-600">${row.weightB.toFixed(3)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Renderiza a Tabela Detalhada Passo a Passo para auditoria na arguição do código.
+     */
+    function renderMathTable(result) {
+      const tbody = document.getElementById('math-table-body');
+      const tfoot = document.getElementById('math-table-foot');
+
+      if (result.rows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-8 text-center text-slate-400 font-sans text-sm">
+              Sem termos no vocabulário para exibir.
+            </td>
+          </tr>
+        `;
+        tfoot.innerHTML = '';
+        return;
+      }
+
+      tbody.innerHTML = result.rows.map(row => {
+        const highlightClass = row.isShared
+          ? 'bg-emerald-50/50 hover:bg-emerald-50'
+          : 'hover:bg-slate-50/80';
+
+        return `
+          <tr class="${highlightClass} transition-colors">
+            <td class="py-3 px-4 font-bold text-slate-900">
+              <div class="flex items-center gap-2">
+                <span>${escapeHTML(row.term)}</span>
+                ${row.isShared ? '<span class="w-2 h-2 rounded-full bg-emerald-500" title="Termo compartilhado entre Frase A e Frase B"></span>' : ''}
+              </div>
+            </td>
+            <td class="py-3 px-3 text-right text-slate-600" title="Contagem: ${row.countA}">
+              ${row.tfA.toFixed(4)} <span class="text-[10px] text-slate-400">(${row.countA})</span>
+            </td>
+            <td class="py-3 px-3 text-right text-slate-600" title="Contagem: ${row.countB}">
+              ${row.tfB.toFixed(4)} <span class="text-[10px] text-slate-400">(${row.countB})</span>
+            </td>
+            <td class="py-3 px-3 text-center text-slate-500">
+              ${row.df} / ${row.N}
+            </td>
+            <td class="py-3 px-3 text-right text-slate-700">
+              ${row.idf.toFixed(4)}
+            </td>
+            <td class="py-3 px-3 text-right font-semibold text-indigo-700">
+              ${row.weightA.toFixed(4)}
+            </td>
+            <td class="py-3 px-3 text-right font-semibold text-emerald-700">
+              ${row.weightB.toFixed(4)}
+            </td>
+            <td class="py-3 px-4 text-right font-bold ${row.product > 0 ? 'text-emerald-700' : 'text-slate-400'}">
+              ${row.product.toFixed(4)}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="5" class="py-3.5 px-4 text-right font-sans text-xs uppercase tracking-wider text-slate-500">
+            Somatório / Normas Euclidianas:
+          </td>
+          <td class="py-3.5 px-3 text-right text-indigo-700" title="Norma Euclidiana ||A||">
+            ||A|| = ${result.normA.toFixed(4)}
+          </td>
+          <td class="py-3.5 px-3 text-right text-emerald-700" title="Norma Euclidiana ||B||">
+            ||B|| = ${result.normB.toFixed(4)}
+          </td>
+          <td class="py-3.5 px-4 text-right text-slate-900 bg-indigo-50/60" title="Produto Escalar A · B">
+            A · B = ${result.dotProduct.toFixed(4)}
+          </td>
+        </tr>
+      `;
+    }
+
+    /**
+     * =====================================================================
+     * VISUALIZAÇÃO GEOMÉTRICA EM HTML5 CANVAS (0° a 90°)
+     * Desenha o plano vetorial no primeiro quadrante com alta resolução (Retina)
+     * =====================================================================
+     */
+    function animateVectorCanvasTo(newDegrees) {
+      targetAngle = newDegrees;
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+      }
+
+      function step() {
+        const diff = targetAngle - currentAnimatedAngle;
+        if (Math.abs(diff) < 0.05) {
+          currentAnimatedAngle = targetAngle;
+          drawVectorCanvas(currentAnimatedAngle);
+          animationFrameId = null;
+          return;
+        }
+        currentAnimatedAngle += diff * 0.16;
+        drawVectorCanvas(currentAnimatedAngle);
+        animationFrameId = requestAnimationFrame(step);
+      }
+
+      animationFrameId = requestAnimationFrame(step);
+    }
+
+    function drawVectorCanvas(angleDegrees) {
+      const container = document.getElementById('vector-canvas-container');
+      const canvas = document.getElementById('vector-canvas');
+      if (!container || !canvas) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+
+      // Ajusta resolução interna do Canvas sem distorção
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      // Margens e origem (canto inferior esquerdo do quadrante)
+      const padLeft = Math.max(46, width * 0.12);
+      const padBottom = Math.max(44, height * 0.14);
+      const padTop = 36;
+      const padRight = 42;
+
+      const originX = padLeft;
+      const originY = height - padBottom;
+
+      // Raio máximo disponível para os vetores no primeiro quadrante
+      const maxRadius = Math.min(width - padLeft - padRight, height - padTop - padBottom);
+
+      // 1. Arcos concêntricos de referência (grade polar)
+      ctx.save();
+      [0.25, 0.5, 0.75, 1.0].forEach(ratio => {
+        ctx.beginPath();
+        ctx.arc(originX, originY, maxRadius * ratio, -Math.PI / 2, 0, false);
+        ctx.strokeStyle = ratio === 1.0 ? '#cbd5e1' : '#e2e8f0';
+        ctx.lineWidth = ratio === 1.0 ? 1.5 : 1;
+        ctx.setLineDash(ratio === 1.0 ? [] : [4, 4]);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 2. Linhas de grade angulares (15°, 30°, 45°, 60°, 75°, 90°)
+      const gridAngles = [15, 30, 45, 60, 75, 90];
+      ctx.save();
+      ctx.font = '500 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#94a3b8';
+
+      gridAngles.forEach(deg => {
+        const rad = (deg * Math.PI) / 180;
+        const endX = originX + maxRadius * Math.cos(rad);
+        const endY = originY - maxRadius * Math.sin(rad);
+
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(endX, endY);
+        ctx.strokeStyle = deg === 90 ? '#cbd5e1' : '#e2e8f0';
+        ctx.lineWidth = deg === 90 ? 1.5 : 1;
+        ctx.setLineDash(deg === 90 ? [] : [3, 3]);
+        ctx.stroke();
+
+        // Rótulo de grau na borda externa
+        const labelRadius = maxRadius + 16;
+        const lx = originX + labelRadius * Math.cos(rad);
+        const ly = originY - labelRadius * Math.sin(rad);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${deg}°`, lx, ly);
+      });
+      ctx.restore();
+
+      // Eixo 0° rótulo
+      ctx.save();
+      ctx.font = '500 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('0°', originX + maxRadius + 10, originY);
+      ctx.restore();
+
+      const thetaRad = (angleDegrees * Math.PI) / 180;
+
+      // 3. Setor preenchido (cunha angular entre Vetor A e Vetor B)
+      if (angleDegrees > 0.2) {
+        const sectorRadius = maxRadius * 0.48;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.arc(originX, originY, sectorRadius, -thetaRad, 0, false);
+        ctx.closePath();
+
+        const grad = ctx.createRadialGradient(originX, originY, 5, originX, originY, sectorRadius);
+        grad.addColorStop(0, 'rgba(79, 70, 229, 0.22)');
+        grad.addColorStop(1, 'rgba(16, 185, 129, 0.14)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Arco externo destacado
+        ctx.beginPath();
+        ctx.arc(originX, originY, sectorRadius, -thetaRad, 0, false);
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Desenho do Vetor A (fixo no eixo horizontal 0°, cor Índigo #4f46e5)
+      const vecALength = maxRadius * 0.92;
+      const ax = originX + vecALength;
+      const ay = originY;
+      drawArrow(ctx, originX, originY, ax, ay, '#4f46e5', 3.5);
+
+      // Rótulo do Vetor A
+      ctx.save();
+      ctx.font = '700 12px "Inter", sans-serif';
+      ctx.fillStyle = '#4f46e5';
+      ctx.textAlign = 'right';
+      ctx.fillText(`Vetor A (||A||=${latestNormA.toFixed(2)})`, ax, ay + 20);
+      ctx.restore();
+
+      // 5. Desenho do Vetor B (inclinado em θ graus, cor Esmeralda #10b981)
+      const vecBLength = maxRadius * 0.92;
+      const bx = originX + vecBLength * Math.cos(thetaRad);
+      const by = originY - vecBLength * Math.sin(thetaRad);
+      drawArrow(ctx, originX, originY, bx, by, '#10b981', 3.5);
+
+      // Rótulo do Vetor B posicionado inteligentemente para nunca cortar fora do canvas
+      ctx.save();
+      ctx.font = '700 12px "Inter", sans-serif';
+      ctx.fillStyle = '#059669';
+      if (angleDegrees > 62) {
+        ctx.textAlign = 'left';
+        ctx.fillText(`Vetor B (||B||=${latestNormB.toFixed(2)})`, bx + 10, Math.max(22, by + 4));
+      } else if (angleDegrees < 10) {
+        ctx.textAlign = 'right';
+        ctx.fillText(`Vetor B (||B||=${latestNormB.toFixed(2)})`, bx, by - 14);
+      } else {
+        ctx.textAlign = 'left';
+        ctx.fillText(`Vetor B (||B||=${latestNormB.toFixed(2)})`, bx + 10, by - 6);
+      }
+      ctx.restore();
+
+      // 6. Badge do valor do ângulo θ° no bissetor do arco
+      const midAngle = thetaRad / 2;
+      const badgeDist = maxRadius * 0.56 + 18;
+      const badgeX = originX + badgeDist * Math.cos(midAngle);
+      const badgeY = originY - badgeDist * Math.sin(midAngle);
+
+      const angleText = `θ = ${angleDegrees.toFixed(1)}°`;
+      ctx.save();
+      ctx.font = '700 12px "JetBrains Mono", monospace';
+      const textMetrics = ctx.measureText(angleText);
+      const boxW = textMetrics.width + 14;
+      const boxH = 22;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#4f46e5';
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, badgeX - boxW / 2, badgeY - boxH / 2, boxW, boxH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e1b4b';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(angleText, badgeX, badgeY);
+      ctx.restore();
+
+      // 7. Ponto de Origem (0,0)
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(originX, originY, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'right';
+      ctx.fillText('Origem (0,0)', originX - 8, originY + 16);
+      ctx.restore();
+    }
+
+    /**
+     * Função auxiliar para desenhar seta vetorial com ponta preenchida.
+     */
+    function drawArrow(ctx, fromX, fromY, toX, toY, color, lineWidth) {
+      const headLength = 12;
+      const angle = Math.atan2(toY - fromY, toX - fromX);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(toX, toY);
+      ctx.lineTo(
+        toX - headLength * Math.cos(angle - Math.PI / 6),
+        toY - headLength * Math.sin(angle - Math.PI / 6)
+      );
+      ctx.lineTo(
+        toX - headLength * Math.cos(angle + Math.PI / 6),
+        toY - headLength * Math.sin(angle + Math.PI / 6)
+      );
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /**
+     * Função auxiliar para desenhar retângulo com cantos arredondados no Canvas.
+     */
+    function roundRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    /**
+     * Aplica um dos cenários pré-configurados e recalcula imediatamente.
+     */
+    function applyPreset(key) {
+      const preset = PRESETS[key];
+      if (!preset) return;
+
+      document.getElementById('phrase-a').value = preset.phraseA;
+      document.getElementById('phrase-b').value = preset.phraseB;
+      runAnalysis(true);
+    }
+
+    /**
+     * Abre/fecha o painel recolhível do Corpus de Contexto.
+     */
+    function toggleCorpusPanel() {
+      const body = document.getElementById('corpus-panel-body');
+      const chevron = document.getElementById('corpus-chevron');
+      const btn = document.getElementById('toggle-corpus-btn');
+
+      const isHidden = body.classList.contains('hidden');
+      if (isHidden) {
+        body.classList.remove('hidden');
+        chevron.classList.add('rotate-90');
+        btn.setAttribute('aria-expanded', 'true');
+      } else {
+        body.classList.add('hidden');
+        chevron.classList.remove('rotate-90');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    /**
+     * Quando o usuário marca "Incluir corpus no IDF", expande o painel automaticamente
+     * se estiver fechado e executa o recálculo.
+     */
+    function handleCorpusCheckbox() {
+      const checked = document.getElementById('use-context-corpus').checked;
+      const body = document.getElementById('corpus-panel-body');
+      if (checked && body.classList.contains('hidden')) {
+        toggleCorpusPanel();
+      }
+      runAnalysis(true);
+    }
+
+    /**
+     * Exibe notificação discreta no canto inferior direito (sem uso de alert()).
+     */
+    let toastTimeout = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast-notification');
+      const msgEl = document.getElementById('toast-message');
+      msgEl.textContent = message;
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      if (toastTimeout) clearTimeout(toastTimeout);
+
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2800);
+    }
+
+    /**
+     * Escapa caracteres HTML para evitar injeção ao renderizar termos digitados pelo usuário.
+     */
+    function escapeHTML(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Recálculo reativo suave enquanto o usuário digita
+    let debounceTimer = null;
+    function setupLiveListeners() {
+      ['phrase-a', 'phrase-b', 'context-corpus'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => {
+          clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => runAnalysis(false), 220);
+        });
+      });
+
+      // Redesenha o Canvas responsivamente ao redimensionar a janela
+      window.addEventListener('resize', () => {
+        drawVectorCanvas(currentAnimatedAngle);
+      });
+    }
+
+    // Inicialização ao carregar a página
+    window.addEventListener('DOMContentLoaded', () => {
+      setupLiveListeners();
+      runAnalysis(false);
+    });
+  </script>
+</body>
+</html>
