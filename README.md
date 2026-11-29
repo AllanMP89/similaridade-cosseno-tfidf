@@ -1,6 +1,6 @@
 Similaridade do Cosseno com TF-IDF e Visualização Geométrica
 
-Aplicação web interativa desenvolvida para calcular e visualizar geometricamente a similaridade semântica entre duas frases utilizando vetorização TF-IDF e Similaridade do Cosseno convertida em graus (θ).
+Aplicação web interativa desenvolvida para calcular e visualizar geometricamente a similaridade entre duas frases utilizando vetorização TF-IDF e Similaridade do Cosseno convertida em graus (θ).
 
 Acesse a aplicação online: (https://allanmp89.github.io/similaridade-cosseno-tfidf/)
 
